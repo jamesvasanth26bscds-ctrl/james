@@ -55,12 +55,31 @@
   <div id="hud" class="hud hidden">
     <div class="hud-pill">
       <span class="hud-dot"></span>
-      <span>Click any <strong>Mangrove Planting Zone</strong> on the shore to plant!</span>
+      <span>Drag a <strong>Mangrove Sapling</strong> into a highlighted zone!</span>
     </div>
     <div class="hud-stats">
-      <span id="mangroveCount">Mangroves: 0</span>
+      <span id="mangroveCount">Mangroves: 0 / 5</span>
       <button id="backToMenuBtn" class="hud-back-btn">Menu</button>
     </div>
+  </div>
+
+  <!-- Sapling Inventory Dock (bottom center, shown when playing) -->
+  <div id="saplingDock" class="sapling-dock hidden" aria-label="Mangrove Sapling Inventory">
+    <div id="saplingItem" class="sapling-item" draggable="false" title="Drag me to a planting zone!">
+      <svg class="sapling-svg" viewBox="0 0 48 48" width="40" height="40" aria-hidden="true">
+        <path d="M24 40 L24 18" stroke="#5c3d24" stroke-width="4" stroke-linecap="round"/>
+        <path d="M24 28 Q16 20 12 24 Q16 30 24 28 Z" fill="#2d936c"/>
+        <path d="M24 22 Q32 14 36 18 Q32 24 24 22 Z" fill="#38b082"/>
+        <circle cx="24" cy="14" r="6" fill="#2d936c"/>
+      </svg>
+      <div class="sapling-info">
+        <span class="sapling-name">Mangrove Sapling</span>
+        <span id="saplingInventory" class="sapling-count">x5</span>
+      </div>
+    </div>
+    <button id="continueBtn" class="btn btn-primary continue-btn hidden">
+      Continue &rarr;
+    </button>
   </div>
 
   <!-- How to Play Modal -->

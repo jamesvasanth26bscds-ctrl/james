@@ -116,6 +116,51 @@ class TropicalAudio {
     }
     return this.isPlaying;
   }
+
+  playClickSound() {
+    this.init();
+    if (this.ctx.state === "suspended") this.ctx.resume();
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(520, now);
+    osc.frequency.exponentialRampToValueAtTime(280, now + 0.06);
+    gain.gain.setValueAtTime(0.18, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.08);
+  }
+
+  playDigSound() {
+    this.init();
+    if (this.ctx.state === "suspended") this.ctx.resume();
+    const now = this.ctx.currentTime;
+    const bufferSize = Math.floor(this.ctx.sampleRate * 0.22);
+    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.45));
+    }
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = buffer;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.frequency.setValueAtTime(650, now);
+    filter.Q.value = 1.4;
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.35, now);
+    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.22);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.ctx.destination);
+    noise.start(now);
+  }
 }
 
 // ==========================================
@@ -129,6 +174,17 @@ let height = 0;
 let time = 0;
 let isPlayingMode = false;
 let plantedCount = 0;
+let saplingsLeft = 5;
+
+// Drag-and-drop state
+let isDraggingSapling = false;
+let dragX = 0;
+let dragY = 0;
+let hoveredZone = null;
+
+// Visual effects: soil splash particles & floating confirmations
+const particles = [];
+const confirmations = [];
 
 // Scene entities
 const clouds = Array.from({ length: 6 }, (_, i) => ({
@@ -161,7 +217,85 @@ function resize() {
 window.addEventListener("resize", resize);
 resize();
 
-// Draw helpers
+function spawnPlantingEffects(x, y) {
+  // Soil/sand splash particles
+  for (let i = 0; i < 14; i++) {
+    const angle = -Math.PI * Math.random();
+    const speed = 1.5 + Math.random() * 3.2;
+    particles.push({
+      x,
+      y: y - 4,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 1.2,
+      life: 1.0,
+      color: i % 2 === 0 ? "#8c5832" : "#d9b37c",
+      size: 3 + Math.random() * 3
+    });
+  }
+  // Floating confirmation text
+  confirmations.push({
+    x,
+    y: y - 28,
+    text: "Planted! +1",
+    life: 1.0
+  });
+}
+
+function drawEffects() {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx;
+    p.y += p.vy;
+    p.vy += 0.14;
+    p.life -= 0.025;
+    if (p.life <= 0) {
+      particles.splice(i, 1);
+      continue;
+    }
+    ctx.globalAlpha = p.life;
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+
+  for (let i = confirmations.length - 1; i >= 0; i--) {
+    const c = confirmations[i];
+    c.y -= 0.7;
+    c.life -= 0.016;
+    if (c.life <= 0) {
+      confirmations.splice(i, 1);
+      continue;
+    }
+    ctx.save();
+    ctx.globalAlpha = c.life;
+    ctx.font = "bold 16px 'Segoe UI', sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#0b4f6c";
+    ctx.fillText(c.text, c.x, c.y);
+    ctx.restore();
+  }
+}
+
+function drawDraggedSapling() {
+  if (!isDraggingSapling) return;
+  ctx.save();
+  ctx.translate(dragX, dragY);
+  ctx.strokeStyle = "#5c3d24";
+  ctx.lineWidth = 4;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(0, 14);
+  ctx.lineTo(0, -10);
+  ctx.stroke();
+
+  ctx.fillStyle = "#2d936c";
+  ctx.beginPath();
+  ctx.arc(0, -16, 10, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
 function drawSkyAndSun() {
   const skyGrad = ctx.createLinearGradient(0, 0, 0, height * 0.55);
   skyGrad.addColorStop(0, "#4facfe");
@@ -349,12 +483,17 @@ function drawMangroveZone(zone) {
 
   if (!zone.planted) {
     // Highlighted planting zone marker
+    const isHovered = hoveredZone === zone;
     const pulse = 0.5 + 0.5 * Math.sin(time * 0.06);
     ctx.save();
     ctx.translate(x, y);
-    ctx.strokeStyle = `rgba(45, 147, 108, ${0.45 + pulse * 0.45})`;
-    ctx.fillStyle = `rgba(45, 147, 108, ${0.15 + pulse * 0.12})`;
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = isHovered
+      ? "rgba(255, 123, 84, 0.95)"
+      : `rgba(45, 147, 108, ${0.45 + pulse * 0.45})`;
+    ctx.fillStyle = isHovered
+      ? "rgba(255, 123, 84, 0.28)"
+      : `rgba(45, 147, 108, ${0.15 + pulse * 0.12})`;
+    ctx.lineWidth = isHovered ? 3 : 2;
     ctx.setLineDash([5, 4]);
     ctx.beginPath();
     ctx.ellipse(0, 0, 28, 12, 0, 0, Math.PI * 2);
@@ -426,6 +565,8 @@ function animate() {
 
   // Mangrove Planting Zones
   plantingZones.forEach(drawMangroveZone);
+  drawEffects();
+  drawDraggedSapling();
 
   requestAnimationFrame(animate);
 }
@@ -447,6 +588,10 @@ const howToPlayBtn = document.getElementById("howToPlayBtn");
 const hud = document.getElementById("hud");
 const mangroveCountEl = document.getElementById("mangroveCount");
 const backToMenuBtn = document.getElementById("backToMenuBtn");
+const saplingDock = document.getElementById("saplingDock");
+const saplingItem = document.getElementById("saplingItem");
+const saplingInventoryEl = document.getElementById("saplingInventory");
+const continueBtn = document.getElementById("continueBtn");
 
 const howToPlayModal = document.getElementById("howToPlayModal");
 const closeModalBtn = document.getElementById("closeModalBtn");
@@ -458,16 +603,27 @@ function updateSoundUI(playing) {
   soundLabel.textContent = playing ? "Sound: On" : "Sound: Off";
 }
 
+function updateInventoryUI() {
+  saplingInventoryEl.textContent = `x${saplingsLeft}`;
+  saplingItem.classList.toggle("empty", saplingsLeft <= 0);
+  mangroveCountEl.textContent = `Mangroves: ${plantedCount} / ${plantingZones.length}`;
+  if (plantedCount >= plantingZones.length) {
+    continueBtn.classList.remove("hidden");
+  }
+}
+
 soundToggle.addEventListener("click", () => {
+  audio.playClickSound();
   const playing = audio.toggle();
   updateSoundUI(playing);
 });
 
 startBtn.addEventListener("click", () => {
+  audio.playClickSound();
   isPlayingMode = true;
   introOverlay.classList.add("hidden");
   hud.classList.remove("hidden");
-  canvas.style.cursor = "pointer";
+  saplingDock.classList.remove("hidden");
   if (!audio.isPlaying) {
     const playing = audio.toggle();
     updateSoundUI(playing);
@@ -475,37 +631,75 @@ startBtn.addEventListener("click", () => {
 });
 
 backToMenuBtn.addEventListener("click", () => {
+  audio.playClickSound();
   isPlayingMode = false;
   hud.classList.add("hidden");
+  saplingDock.classList.add("hidden");
   introOverlay.classList.remove("hidden");
-  canvas.style.cursor = "default";
 });
 
 howToPlayBtn.addEventListener("click", () => {
+  audio.playClickSound();
   howToPlayModal.classList.remove("hidden");
 });
 
 [closeModalBtn, modalGotItBtn].forEach((btn) => {
   btn.addEventListener("click", () => {
+    audio.playClickSound();
     howToPlayModal.classList.add("hidden");
   });
 });
 
-canvas.addEventListener("click", (e) => {
-  if (!isPlayingMode) return;
-  const rect = canvas.getBoundingClientRect();
-  const mx = e.clientX - rect.left;
-  const my = e.clientY - rect.top;
+continueBtn.addEventListener("click", () => {
+  audio.playClickSound();
+  // Reset zones for another round of coastline protection
+  plantingZones.forEach((z) => {
+    z.planted = false;
+    z.growth = 0;
+  });
+  plantedCount = 0;
+  saplingsLeft = 5;
+  continueBtn.classList.add("hidden");
+  updateInventoryUI();
+});
 
-  plantingZones.forEach((zone) => {
-    if (zone.planted) return;
+// Drag-and-drop sapling planting
+saplingItem.addEventListener("pointerdown", (e) => {
+  if (!isPlayingMode || saplingsLeft <= 0) return;
+  audio.playClickSound();
+  isDraggingSapling = true;
+  dragX = e.clientX;
+  dragY = e.clientY;
+});
+
+window.addEventListener("pointermove", (e) => {
+  if (!isDraggingSapling) return;
+  dragX = e.clientX;
+  dragY = e.clientY;
+
+  hoveredZone = null;
+  for (const zone of plantingZones) {
+    if (zone.planted) continue;
     const zx = zone.nx * width;
     const zy = zone.ny * height;
-    const dist = Math.hypot(mx - zx, my - zy);
-    if (dist < 40) {
-      zone.planted = true;
-      plantedCount++;
-      mangroveCountEl.textContent = `Mangroves: ${plantedCount}`;
+    if (Math.hypot(dragX - zx, dragY - zy) < 48) {
+      hoveredZone = zone;
+      break;
     }
-  });
+  }
+});
+
+window.addEventListener("pointerup", () => {
+  if (!isDraggingSapling) return;
+  isDraggingSapling = false;
+
+  if (hoveredZone && !hoveredZone.planted && saplingsLeft > 0) {
+    hoveredZone.planted = true;
+    plantedCount++;
+    saplingsLeft--;
+    audio.playDigSound();
+    spawnPlantingEffects(hoveredZone.nx * width, hoveredZone.ny * height);
+    updateInventoryUI();
+  }
+  hoveredZone = null;
 });
