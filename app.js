@@ -161,6 +161,36 @@ class TropicalAudio {
     gain.connect(this.ctx.destination);
     noise.start(now);
   }
+
+  playSplashSound() {
+    if (!this.isPlaying) return;
+    this.init();
+    if (this.ctx.state === "suspended") this.ctx.resume();
+    const now = this.ctx.currentTime;
+    const bufferSize = Math.floor(this.ctx.sampleRate * 0.28);
+    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.35));
+    }
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = buffer;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.frequency.setValueAtTime(1100, now);
+    filter.frequency.exponentialRampToValueAtTime(420, now + 0.25);
+    filter.Q.value = 1.2;
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.22, now);
+    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.28);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.ctx.destination);
+    noise.start(now);
+  }
 }
 
 // ==========================================
@@ -175,6 +205,7 @@ let time = 0;
 let isPlayingMode = false;
 let plantedCount = 0;
 let saplingsLeft = 5;
+let protectionScore = 0;
 
 // Drag-and-drop state
 let isDraggingSapling = false;
@@ -182,9 +213,11 @@ let dragX = 0;
 let dragY = 0;
 let hoveredZone = null;
 
-// Visual effects: soil splash particles & floating confirmations
+// Visual effects: soil/water splash particles & floating confirmations
 const particles = [];
 const confirmations = [];
+const approachingWaves = [];
+let waveSpawnTimer = 0;
 
 // Scene entities
 const clouds = Array.from({ length: 6 }, (_, i) => ({
@@ -237,8 +270,92 @@ function spawnPlantingEffects(x, y) {
     x,
     y: y - 28,
     text: "Planted! +1",
+    color: "#0b4f6c",
     life: 1.0
   });
+}
+
+function spawnWaterSplash(x, y) {
+  for (let i = 0; i < 10; i++) {
+    const angle = -Math.PI * Math.random();
+    const speed = 1.2 + Math.random() * 2.5;
+    particles.push({
+      x,
+      y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 1.0,
+      life: 1.0,
+      color: i % 2 === 0 ? "#e0fbff" : "#4fd1c5",
+      size: 2.5 + Math.random() * 2.5
+    });
+  }
+  confirmations.push({
+    x,
+    y: y - 20,
+    text: "+10 Protected!",
+    color: "#1f7a56",
+    life: 1.0
+  });
+}
+
+function updateAndDrawApproachingWaves() {
+  waveSpawnTimer++;
+  if (waveSpawnTimer > 130) {
+    waveSpawnTimer = 0;
+    const zone = plantingZones[Math.floor(Math.random() * plantingZones.length)];
+    approachingWaves.push({
+      x: zone.nx * width + (Math.random() * 40 - 20),
+      y: height * 0.49,
+      speed: 1.05 + Math.random() * 0.35,
+      width: 68,
+      slowed: false,
+      alpha: 0.85
+    });
+  }
+
+  for (let i = approachingWaves.length - 1; i >= 0; i--) {
+    const w = approachingWaves[i];
+    w.y += w.speed;
+
+    // Check collision with planted mangrove barriers
+    if (!w.slowed) {
+      for (const zone of plantingZones) {
+        if (!zone.planted) continue;
+        const zx = zone.nx * width;
+        const zy = zone.ny * height;
+        if (Math.abs(w.x - zx) < 46 && Math.abs(w.y - zy) < 16) {
+          w.slowed = true;
+          w.speed *= 0.32;
+          protectionScore += 10;
+          protectionScoreEl.textContent = `Protection: ${protectionScore}`;
+          audio.playSplashSound();
+          spawnWaterSplash(w.x, w.y);
+          break;
+        }
+      }
+    }
+
+    if (w.slowed) {
+      w.alpha -= 0.018;
+    }
+
+    if (w.y > height * 0.77 || w.alpha <= 0) {
+      approachingWaves.splice(i, 1);
+      continue;
+    }
+
+    // Draw animated approaching wave crest
+    ctx.save();
+    ctx.globalAlpha = w.alpha;
+    ctx.strokeStyle = w.slowed ? "#b2f5ea" : "#ffffff";
+    ctx.lineWidth = w.slowed ? 2.5 : 4;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(w.x - w.width / 2, w.y);
+    ctx.quadraticCurveTo(w.x, w.y - (w.slowed ? 3 : 8), w.x + w.width / 2, w.y);
+    ctx.stroke();
+    ctx.restore();
+  }
 }
 
 function drawEffects() {
@@ -272,7 +389,7 @@ function drawEffects() {
     ctx.globalAlpha = c.life;
     ctx.font = "bold 16px 'Segoe UI', sans-serif";
     ctx.textAlign = "center";
-    ctx.fillStyle = "#0b4f6c";
+    ctx.fillStyle = c.color || "#0b4f6c";
     ctx.fillText(c.text, c.x, c.y);
     ctx.restore();
   }
@@ -556,6 +673,7 @@ function animate() {
 
   drawOcean();
   drawBeach();
+  updateAndDrawApproachingWaves();
 
   // Coastal Village Houses & Palms
   drawPalmTree(width * 0.12, height * 0.80, 1.0);
@@ -587,6 +705,7 @@ const startBtn = document.getElementById("startBtn");
 const howToPlayBtn = document.getElementById("howToPlayBtn");
 const hud = document.getElementById("hud");
 const mangroveCountEl = document.getElementById("mangroveCount");
+const protectionScoreEl = document.getElementById("protectionScore");
 const backToMenuBtn = document.getElementById("backToMenuBtn");
 const saplingDock = document.getElementById("saplingDock");
 const saplingItem = document.getElementById("saplingItem");
