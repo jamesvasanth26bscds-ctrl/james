@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mangrove Coast — Protect the Coastline</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <canvas id="coastCanvas" aria-label="2D Tropical Coastal Environment"></canvas>
+
+  <!-- Top-right Sound Toggle -->
+  <button id="soundToggle" class="icon-btn sound-btn" aria-label="Toggle Sound" title="Toggle Sound">
+    <svg id="soundIconOn" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+      <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+      <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+    </svg>
+    <svg id="soundIconOff" class="hidden" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+      <line x1="23" y1="9" x2="17" y2="15"></line>
+      <line x1="17" y1="9" x2="23" y2="15"></line>
+    </svg>
+    <span id="soundLabel">Sound: Off</span>
+  </button>
+
+  <!-- Main Title / Intro Overlay -->
+  <main id="introOverlay" class="overlay">
+    <div class="card">
+      <div class="badge">Tropical Coastal Conservation</div>
+      <h1>Mangrove Coast</h1>
+      <p class="subtitle">
+        Protect the coastline! Plant and nurture mangroves along the shore to
+        absorb rising waves, shelter marine life, and keep the coastal village safe.
+      </p>
+
+      <div class="actions">
+        <button id="startBtn" class="btn btn-primary">
+          <span class="play-icon-wrap" aria-hidden="true">
+            <svg class="play-icon" viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
+              <polygon points="6 4 20 12 6 20 6 4"></polygon>
+            </svg>
+          </span>
+          <span>Start</span>
+        </button>
+
+        <button id="howToPlayBtn" class="btn btn-secondary">
+          How to Play
+        </button>
+      </div>
+    </div>
+  </main>
+
+  <!-- Active HUD (shown after clicking Start) -->
+  <div id="hud" class="hud hidden">
+    <div class="hud-pill">
+      <span class="hud-dot"></span>
+      <span>Click any <strong>Mangrove Planting Zone</strong> on the shore to plant!</span>
+    </div>
+    <div class="hud-stats">
+      <span id="mangroveCount">Mangroves: 0</span>
+      <button id="backToMenuBtn" class="hud-back-btn">Menu</button>
+    </div>
+  </div>
+
+  <!-- How to Play Modal -->
+  <div id="howToPlayModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-backdrop"></div>
+    <div class="modal-card">
+      <button id="closeModalBtn" class="close-btn" aria-label="Close">&times;</button>
+      <h2 id="modalTitle">How to Play</h2>
+      <ul class="instructions">
+        <li>
+          <strong>Objective:</strong> Protect the coastal village and sandy beaches from strong ocean waves.
+        </li>
+        <li>
+          <strong>Plant Mangroves:</strong> Click the highlighted <em>Mangrove Planting Zones</em> along the shoreline to grow mangrove trees.
+        </li>
+        <li>
+          <strong>Defend the Shore:</strong> Dense mangrove roots calm incoming surf and shield the small houses behind them.
+        </li>
+        <li>
+          <strong>Audio:</strong> Use the top-right <em>Sound</em> button to enjoy peaceful tropical music and ocean ambience.
+        </li>
+      </ul>
+      <button id="modalGotItBtn" class="btn btn-primary modal-cta">Got It!</button>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
